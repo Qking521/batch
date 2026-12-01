@@ -28,6 +28,7 @@ if /i "%cmd%"=="cell" goto cellular
 if /i "%cmd%"=="pm" goto playmusic
 if /i "%cmd%"=="powers" goto powers
 if /i "%cmd%"=="qs" goto QSensor
+if /i "%cmd%"=="aida" goto aida
 
 echo [错误]: 未知工具指令: %cmd%
 goto :usage
@@ -50,6 +51,7 @@ echo   moto     - 安装并配置 和moto项目相关的自动化测试工具.
 echo   cell     - 安装并配置 cellular 查看通讯网络信息工具.
 echo   powers   - 安装并配置 Powers 查看功耗，温度，性能，Sensor信息工具.
 echo   qs       - 安装并配置 QSensor工具.
+echo   aida     - 安装 AIDA64 硬件信息查看工具 (xapk 格式, 自动解压后安装).
 echo.
 echo 示例:
 echo   ad install ds
@@ -144,6 +146,41 @@ exit /b 0
 
 :QSensor
     adb install -r %APKS_DIR%\QSensorTest.apk
+    exit /b 0
+
+:aida
+    :: AIDA64 为 xapk 格式, 内含 base apk 和 config 分包, 不能直接 adb install, 需解压后 install-multiple
+    set "XAPK_FILE=%APKS_DIR%\AIDA64.xapk"
+    set "XAPK_DIR=%TEMP%\ad_install_aida64"
+
+    if not exist "%XAPK_FILE%" (
+        echo [错误]: 未找到 %XAPK_FILE%
+        exit /b 1
+    )
+
+    echo [信息]: 准备解压并安装 AIDA64
+    if exist "%XAPK_DIR%" rmdir /s /q "%XAPK_DIR%"
+    mkdir "%XAPK_DIR%"
+    tar -xf "%XAPK_FILE%" -C "%XAPK_DIR%"
+    if errorlevel 1 (
+        echo [错误]: 解压失败, 请确认系统自带 tar.exe 可用
+        rmdir /s /q "%XAPK_DIR%"
+        exit /b 1
+    )
+
+    if not exist "%XAPK_DIR%\*.apk" (
+        echo [错误]: xapk 中未找到 apk 文件
+        rmdir /s /q "%XAPK_DIR%"
+        exit /b 1
+    )
+
+    setlocal enabledelayedexpansion
+    set APKS=
+    for %%f in ("%XAPK_DIR%\*.apk") do set APKS=!APKS! "%%~f"
+    adb install-multiple -r !APKS!
+    endlocal
+
+    rmdir /s /q "%XAPK_DIR%"
     exit /b 0
 
 :grant_permission
