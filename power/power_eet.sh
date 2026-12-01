@@ -46,6 +46,16 @@ usage() {
 
 # ---------- 通用可复用函数 ----------
 
+# 判断是否需要锁定 scaling_min_freq (当前仅 motorola 机型需要；后续如需所有机型都锁定，把默认返回改为 true 即可)
+is_need_lock() {
+    brand=$(getprop ro.product.brand 2>/dev/null | tr '[:upper:]' '[:lower:]')
+    if [ "$brand" = "motorola" ]; then
+        return 0 # true
+    else
+        return 1 # false
+    fi
+}
+
 # write_sysfs <path> <value> <描述>
 # 所有 sysfs 写入操作的唯一入口，统一做存在性检查和结果打印
 write_sysfs() {
@@ -118,6 +128,13 @@ reset() {
         case "$p_num" in *[!0-9]*) continue ;; esac
         set_governor "$policy_path" "$DEF_GOVERNOR" "policy${p_num} 恢复governor"
     done
+
+    if is_need_lock; then
+        log "===== 现场恢复: 恢复所有policy scaling_min_freq 权限为660 ====="
+        for policy_path in ${CPUFREQ_DIR}/policy[0-9]*; do
+            chmod 660 "${policy_path}/scaling_min_freq" 2>/dev/null
+        done
+    fi
 }
 
 # ---------- 前置校验 ----------
@@ -254,8 +271,19 @@ do_governor_perf() {
 # 固定频点：写入max/min (先提 max 再压 min，避免中间态 min > max 被内核拒绝)
 do_pin_freq() {
     log "===== 步骤5: 固定频点为 ${FREQ} ====="
+
+    if is_need_lock; then
+        chmod 660 "${POLICY_DIR}/scaling_min_freq" 2>/dev/null
+        log "motorola 机型赋权: chmod 660 ${POLICY_DIR}/scaling_min_freq"
+    fi
+
     write_sysfs "${POLICY_DIR}/scaling_max_freq" "$FREQ" "设置最大频率"
     write_sysfs "${POLICY_DIR}/scaling_min_freq" "$FREQ" "设置最小频率"
+
+    if is_need_lock; then
+        chmod 444 "${POLICY_DIR}/scaling_min_freq" 2>/dev/null
+        log "motorola 机型赋权: chmod 444 ${POLICY_DIR}/scaling_min_freq"
+    fi
 }
 
 # 结果回显，便于 bat 端展示

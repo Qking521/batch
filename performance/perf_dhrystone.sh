@@ -10,10 +10,8 @@ ACTION="$1"
 COUNT="$2"
 
 DHRY_ELF="/data/dhrystone.elf"
-ITERATIONS=300000000
-RESULT_PREFIX="/data/dhrystone_results"
-# 导出常量, 供 nohup 后台循环子进程继承
-export DHRY_ELF ITERATIONS RESULT_PREFIX
+# 设备端常驻循环脚本 (单/多进程共用), nohup 后台启动, 进程名含 dhrystone 字面量
+DEVICE_DHRY_SH="/data/dhrystone.sh"
 
 log() {
     echo "[INFO] $*"
@@ -57,31 +55,13 @@ do_status() {
     fi
 }
 
-# 后台启动单进程循环 (nohup 防 SIGHUP; 结果直接追加写入文件)
-bg_single() {
-    nohup sh -c '
-        while true; do
-            echo "$ITERATIONS" | "$DHRY_ELF" >> "${RESULT_PREFIX}.txt"
-        done
-    ' > /dev/null 2>&1 &
-}
-
-# 后台启动一个多进程循环 worker, 结果写入 <prefix>_<idx>.txt
-bg_multi() {
-    nohup sh -c '
-        while true; do
-            echo "$ITERATIONS" | "$DHRY_ELF" >> "${RESULT_PREFIX}_$1.txt"
-        done
-    ' worker "$1" > /dev/null 2>&1 &
-}
-
 do_start() {
-    if [ ! -f "$DHRY_ELF" ]; then
-        die "设备端缺少 Dhrystone 文件: $DHRY_ELF"
+    if [ ! -f "$DHRY_ELF" ] || [ ! -f "$DEVICE_DHRY_SH" ]; then
+        die "设备端缺少 Dhrystone 文件: $DHRY_ELF 或 $DEVICE_DHRY_SH"
     fi
 
     # 授权兜底 (PC 端 push 时不做 chmod)
-    chmod 777 "$DHRY_ELF" 2>/dev/null
+    chmod 777 "$DHRY_ELF" "$DEVICE_DHRY_SH" 2>/dev/null
 
     running=$(ps -ef 2>/dev/null | grep "dhrystone" | grep -v grep)
     if [ -n "$running" ]; then
@@ -94,12 +74,12 @@ do_start() {
         log "正在启动 dhrystone... 多进程模式: $COUNT 个进程"
         i=0
         while [ "$i" -lt "$COUNT" ]; do
-            bg_multi "$i"
+            nohup "$DEVICE_DHRY_SH" "$i" > /dev/null 2>&1 &
             i=$((i + 1))
         done
     else
         log "正在启动 dhrystone... 单进程模式"
-        bg_single
+        nohup "$DEVICE_DHRY_SH" > /dev/null 2>&1 &
     fi
 
     sleep 1

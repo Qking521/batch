@@ -116,7 +116,14 @@ exit /b 0
     exit /b
 
 :Dhrystone
-    adb push "%SCRIPT_DIR%resources\dhrystone.elf" /data/dhrystone.elf >nul
+    :: push 前校验: ls 多文件, 全部存在 exit 0, 任一缺失 exit 非0 (避免行内 && 的 cmd 解析坑)
+    adb shell "ls /data/dhrystone.elf /data/dhrystone.sh" >nul 2>&1
+    if errorlevel 1 (
+        adb push "%SCRIPT_DIR%resources\dhrystone.elf" /data/dhrystone.elf >nul
+        adb push "%SCRIPT_DIR%resources\dhrystone.sh" /data/dhrystone.sh >nul
+    ) else (
+        echo [INFO] 设备端 dhrystone 文件已存在, 跳过 push
+    )
     set "SH_SCRIPT=%SCRIPT_DIR%perf_dhrystone.sh"
     if not exist "%SH_SCRIPT%" (
         echo [ERROR] 找不到 shell 脚本: %SH_SCRIPT%
