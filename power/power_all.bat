@@ -45,6 +45,7 @@ if /i "%cmd%"=="trace"     goto :trace
 if /i "%cmd%"=="sql"       goto :sql
 if /i "%cmd%"=="push"      goto :power_push
 if /i "%cmd%"=="pm2bh"     goto :pm2bh
+if /i "%cmd%"=="ss"        goto :subsystem_stats
 
 echo [ERROR] Unknown command: %cmd%
 goto :usage
@@ -68,6 +69,7 @@ echo   trace [ui/uix/sh]     - Perfetto trace collection and analysis
 echo   sql [tag/statement] [zip]    - Query power info via SQL from bugreport
 echo   push [res/scp]               - Push media resources / flash scp image
 echo   pm2bh [csv_file]             - Convert PowerMonitor CSV to Battery Historian format
+echo   ss [first/second/diff]       - Collect subsystem sleep stats (qcom_stats)
 echo   -h / help                    - Show help info
 echo.
 echo Examples:
@@ -204,5 +206,9 @@ exit /b %ERRORLEVEL%
 
 :pm2bh
     call "%SCRIPT_DIR%power_pm2bh.bat" %*
+    exit /b %ERRORLEVEL%
+
+:subsystem_stats
+    call "%SCRIPT_DIR%power_subsystem_stats.bat" %*
     exit /b %ERRORLEVEL%
 
