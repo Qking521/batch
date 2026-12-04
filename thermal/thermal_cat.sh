@@ -12,8 +12,6 @@
 #   all  - 查看以上全部信息
 # ============================================================
 
-ACTION="$1"
-
 usage() {
     cat <<EOF
 Usage:
@@ -53,14 +51,14 @@ show_cd() {
     echo "正在获取冷却设备信息 (Cooling Devices)..."
     printf '%-3s %-25s %-12s %-12s\n' 'ID' 'TYPE' 'CUR_STATE' 'MAX_STATE'
     echo "------------------------------------------------------------"
-    for d in /sys/class/thermal/cooling_device[0-9]*; do
-        [ -d "$d" ] || continue
+    # 先对设备列表排序再逐行打印；不要对输出接 | sort，否则会缓冲到全部读完才显示
+    for d in $(ls -d /sys/class/thermal/cooling_device[0-9]* 2>/dev/null | sort -V); do
         id=${d##*device}
-        type=$(cat $d/type 2>/dev/null || echo 'N/A')
-        cur_state=$(cat $d/cur_state 2>/dev/null || echo 'N/A')
-        max_state=$(cat $d/max_state 2>/dev/null || echo 'N/A')
+        type="N/A"; read -r type < "$d/type" 2>/dev/null
+        cur_state="N/A"; read -r cur_state < "$d/cur_state" 2>/dev/null
+        max_state="N/A"; read -r max_state < "$d/max_state" 2>/dev/null
         printf '%-3s %-25s %-12s %-12s\n' "$id" "$type" "$cur_state" "$max_state"
-    done | sort -n
+    done
 }
 
 # ---- 硬件监控器 (hwmon) ----
@@ -95,36 +93,24 @@ show_hm() {
     done
 }
 
-# 主入口路由分发
-case "$ACTION" in
-    "tz")
-        echo "正在获取温度传感器信息..."
-        show_tz
-        ;;
-    "cd")
-        show_cd
-        ;;
-    "hm")
-        show_hm
-        ;;
-    "all")
-        echo "===== [Thermal Zone] ====="
-        show_tz
-        echo ""
-        echo "===== [Cooling Devices] ====="
-        show_cd
-        echo ""
-        echo "===== [Hardware Monitor (hwmon)] ====="
-        show_hm
-        ;;
-    -h|--help|help|usage|"")
-        usage
-        ;;
-    *)
-        echo "[ERROR] 未知参数: $ACTION" >&2
-        usage
-        exit 1
-        ;;
-esac
+# ---- 主入口 ----
+main() {
+    # 1. 参数解析
+    ACTION="$1"
 
-exit 0
+    # 2. 命令路由分发
+    case "$ACTION" in
+        tz)  echo "正在获取温度传感器信息..."; show_tz ;;
+        cd)  show_cd ;;
+        hm)  show_hm ;;
+        all)
+            echo "===== [Thermal Zone] ====="; show_tz; echo ""
+            echo "===== [Cooling Devices] ====="; show_cd; echo ""
+            echo "===== [Hardware Monitor (hwmon)] ====="; show_hm
+            ;;
+        -h|--help|help|usage|"") usage ;;
+        *)   echo "[ERROR] 未知参数: $ACTION" >&2; usage; exit 1 ;;
+    esac
+}
+
+main "$@"

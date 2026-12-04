@@ -37,6 +37,7 @@ if /i "%cmd%"=="profile"   goto :power_profile
 if /i "%cmd%"=="reset"     goto :reset
 if /i "%cmd%"=="wl"        goto :wakelock
 if /i "%cmd%"=="cat"       goto :cat
+if /i "%cmd%"=="watch"     goto :power_watch
 if /i "%cmd%"=="info"      goto :power_info
 if /i "%cmd%"=="eet"       goto :eet_test
 if /i "%cmd%"=="eet-gen"   goto :eet_gen
@@ -61,6 +62,7 @@ echo   profile                      - Display power profile data
 echo   reset                        - Reset battery stats and clear logs
 echo   wakelock [set/unset/dump]    - Manage kernel/framework wake locks
 echo   cat [wl/gpio/ws/ps/regu/clk/irq] - Show wake locks / GPIO / wakeup sources / power supply / regulator / clock / interrupts
+echo   watch [bl/all] [sec]         - Monitor power info in loop (default 5s)
 echo   info                         - Display device info related to power
 echo   eet [policy] [freq]          - EET CPU fixed frequency test
 echo   eet-gen                      - Generate manual EET CPU frequency test scripts
@@ -75,6 +77,7 @@ echo.
 echo Examples:
 echo   power standby
 echo   power info
+echo   power watch bl
 echo   power wallpaper black set
 echo   power push res
 echo   power pm2bh 2025-01-09-19-31-28.csv
@@ -161,6 +164,15 @@ if /i "%CAT_ACTION%"=="ws" (
 )
 exit /b %ERRORLEVEL%
 
+
+:power_watch
+set "SH_SCRIPT=%SCRIPT_DIR%power_watch.sh"
+if not exist "%SH_SCRIPT%" (
+    echo [ERROR] Script not found: %SH_SCRIPT%
+    exit /b 1
+)
+adb shell "sh -s %param1% %param2%" < "%SH_SCRIPT%"
+exit /b %ERRORLEVEL%
 
 :eet_test
 set "SH_SCRIPT=%SCRIPT_DIR%power_eet.sh"

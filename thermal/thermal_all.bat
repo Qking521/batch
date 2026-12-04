@@ -47,7 +47,7 @@ echo.
 echo Usage: therm [command] [options]
 echo.
 echo Available commands:
-echo   watch [interval_sec] - Monitor Thermal Zone temperature changes (default 5s)
+echo   watch [tz/cd/hm/all] [filter] [sec] - Monitor thermal info in loop (default 5s)
 echo   tz [watch/dis/en/cat] - Query / Watch / Disable / Restore Thermal Zones
 echo   cat [tz/cd/hm/all]   - Show thermal info (read-only)
 echo   fake [zone] [temp_c] - Write emul_temp to simulate thermal zone temperature
@@ -57,8 +57,7 @@ echo   config [push/pull]   - Thermal config operations
 echo   -h / help            - Show help info
 echo.
 echo Examples:
-echo   therm watch
-echo   therm watch 2
+echo   therm watch tz ddr 2    (target + filter + interval_sec, last 2 optional)
 echo   therm tz
 echo   therm tz watch
 echo   therm tz dis
@@ -74,12 +73,12 @@ echo.
 exit /b 0
 
 :thermal_watch
-set "SH_SCRIPT=%SCRIPT_DIR%thermal_zone.sh"
+set "SH_SCRIPT=%SCRIPT_DIR%thermal_watch.sh"
 if not exist "%SH_SCRIPT%" (
     echo [ERROR] Shell script not found: %SH_SCRIPT%
     exit /b 1
 )
-adb shell "sh -s watch %param1%" < "%SH_SCRIPT%"
+adb shell "sh -s %param1% %param2% %param3%" < "%SH_SCRIPT%"
 exit /b %ERRORLEVEL%
 
 :thermal_zone
@@ -97,11 +96,7 @@ if not exist "%SH_SCRIPT%" (
     echo [ERROR] Shell script not found: %SH_SCRIPT%
     exit /b 1
 )
-:: 规范化 help 参数：-h/--help 会被 sh 当作自身选项吞掉，统一映射为 help
-set "CAT_ACTION=%param1%"
-if /i "%CAT_ACTION%"=="-h"     set "CAT_ACTION=help"
-if /i "%CAT_ACTION%"=="--help" set "CAT_ACTION=help"
-adb shell "sh -s %CAT_ACTION%" < "%SH_SCRIPT%"
+adb shell "sh -s %param1%" < "%SH_SCRIPT%"
 exit /b %ERRORLEVEL%
 
 :thermal_fake

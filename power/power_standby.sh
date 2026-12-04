@@ -180,15 +180,20 @@ do_archive() {
         echo "${key}=${val:-${def}}" >> "$ARCHIVE_FILE"
     done
 
-    moto_settings_keys | while IFS='|' read -r ns key def; do
-        val=$(get_moto_setting "$ns" "$key" "$def")
-        echo "${key}=${val:-${def}}" >> "$ARCHIVE_FILE"
-    done
+    # motorola 机型额外处理
+    brand=$(getprop ro.product.brand)
+    if [ "$brand" = "motorola" ]; then
+        log "检测到 motorola 机型，归档 moto 扩展配置..."
+        moto_settings_keys | while IFS='|' read -r ns key def; do
+            val=$(get_moto_setting "$ns" "$key" "$def")
+            echo "${key}=${val:-${def}}" >> "$ARCHIVE_FILE"
+        done
 
-    moto_actions_keys | while IFS='|' read -r key def; do
-        val=$(get_moto_actions_setting "$key")
-        echo "${key}=${val:-${def}}" >> "$ARCHIVE_FILE"
-    done
+        moto_actions_keys | while IFS='|' read -r key def; do
+            val=$(get_moto_actions_setting "$key")
+            echo "${key}=${val:-${def}}" >> "$ARCHIVE_FILE"
+        done
+    fi
 
     if [ -f "$ARCHIVE_FILE" ]; then
         log "默认配置已成功保存至 $ARCHIVE_FILE:"
@@ -312,6 +317,7 @@ do_restore() {
     # motorola 机型恢复处理
     brand=$(getprop ro.product.brand)
     if [ "$brand" = "motorola" ]; then
+        log "检测到 motorola 机型，执行额外恢复..."
         pm enable com.motorola.bug2go >/dev/null 2>&1 && \
             log "已重新启用 com.motorola.bug2go"
         moto_settings_keys | while IFS='|' read -r ns key def; do

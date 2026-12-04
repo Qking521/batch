@@ -49,21 +49,29 @@ adb shell "sh -s %ACTION% %PARAM%" < "%SH_SCRIPT%"
 
 ```sh
 #!/system/bin/sh
-# sh 业务层通过 $1 $2 接收参数
-ACTION="$1"
-PARAM="$2"
-case "$ACTION" in
-    apply)   do_apply ;;
-    restore) do_restore ;;
-    *)       echo "[ERROR] 未知命令: $ACTION"; exit 1 ;;
-esac
+# sh 业务层通过 $1 $2 接收参数；顶层只放函数定义和 main 入口
+
+main() {
+    # 1. 参数解析
+    ACTION="$1"
+    PARAM="$2"
+
+    # 2. 命令路由分发
+    case "$ACTION" in
+        apply)   do_apply ;;
+        restore) do_restore ;;
+        *)       echo "[ERROR] 未知命令: $ACTION"; exit 1 ;;
+    esac
+}
+
+main "$@"
 ```
 
 ### Shell 业务层规范
 
 - **用函数封装复用逻辑**：将重复操作（sysfs 写入、状态检查等）抽成函数，不要每处手写一遍
 - **参数校验在 shell 内做**：包括参数合法性、目录/节点是否存在等，不依赖 bat 层重复校验
-- **统一入口函数 main()（强制）**：Shell 业务层的所有执行逻辑必须收敛到 `main()` 函数，脚本末尾以 `main "$@"` 调用，**严禁将业务逻辑直接裸写在脚本顶层**。`main()` 负责组装初始化顺序（参数解析 → 权限/节点检查 → 路由分发 → 业务调用），流程如下：
+- **统一入口函数 main()（强制）**：Shell 业务层的所有执行逻辑必须收敛到 `main()` 函数，脚本末尾以 `main "$@"` 调用，**严禁将业务逻辑直接裸写在脚本顶层**。脚本**顶层白名单**仅允许四类内容：`#!` 声明与文件头注释、全局变量初始化（如 `TARGET=""`）、函数定义（含 `usage()` / `parse_args()` / `do_xxx()` / `main()`）、最后一行 `main "$@"`；`case` / `if` / `for` / `while` / 参数解析 / 业务调用等一律不得出现在顶层。`main()` 负责组装初始化顺序（参数解析 → 权限/节点检查 → 路由分发 → 业务调用），流程如下：
   ```sh
   main() {
       # 1. 参数解析与校验（含 usage()/exit）
@@ -292,26 +300,26 @@ exit /b 0
 参考模板：
 
 ```sh
-ACTION="$1"
-
 usage() {
     echo "Usage:"
     echo "  power cat wl     Show wake locks"
     echo "  power cat gpio   Show GPIO status"
 }
 
-case "$ACTION" in
-    wl)   do_wakelock ;;
-    gpio) do_gpio ;;
-    -h|--help|help|usage|"")
-        usage
-        ;;
-    *)
-        echo "[ERROR] 未知参数: $ACTION" >&2
-        usage
-        exit 1
-        ;;
-esac
+main() {
+    # 1. 参数解析
+    ACTION="$1"
+
+    # 2. 命令路由分发（单行紧凑）
+    case "$ACTION" in
+        wl)   do_wakelock ;;
+        gpio) do_gpio ;;
+        -h|--help|help|usage|"") usage ;;
+        *)    echo "[ERROR] 未知参数: $ACTION" >&2; usage; exit 1 ;;
+    esac
+}
+
+main "$@"
 ```
 
 **为什么 `-h` 不能直接传进 sh？** `adb shell "sh -s -h"` 里 `-h` 以 `-` 开头，会被设备上的 sh（toybox）当作 sh 自身的选项吞掉，导致脚本 `$1` 为空。**必须**在 bat 层先把 `-h/--help` 规范化为 `help`（不含 `-`）再传给 sh：
@@ -446,6 +454,7 @@ Batch 脚本中所有 `:label` 标签必须**顶格书写**（无任何前置空
 - 生成新脚本时，优先考虑健壮的错误处理（检查 `7z.exe`、sh 文件等依赖是否存在）
 - 修改 Perfetto 配置时，确保输出保持为有效的 `.pbtxt` 结构
 - 生成 `*_all.bat` 主入口时，**严格遵守主入口初始化顺序**：help 检查 → init → adb_check → mkdir → 命令分发
+- 新写或修改任何 `.sh` 脚本后，**交付前先自查结构**：是否定义了 `main()`、末尾是否为 `main "$@"`、顶层是否有裸写的 `case` / `if` / `for` / 参数解析 / 业务语句，发现即先整改再交付；本文件中的 Shell 示例模板同样必须遵守该结构，**不得给出顶层裸写的反例**
 
 ---
 
