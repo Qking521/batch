@@ -61,7 +61,7 @@ echo   wallpaper [color] [action]   - Create / Set / Preview wallpaper
 echo   profile                      - Display power profile data
 echo   reset                        - Reset battery stats and clear logs
 echo   wl [set/unset/dump]    - Manage kernel/framework wake locks
-echo   cat [wl/gpio/ws/ps/regu/clk/irq] - Show wake locks / GPIO / wakeup sources / power supply / regulator / clock / interrupts
+echo   cat [wl/gpio/ws/ps/regu/regulator/clk/irq] - Show wake locks / GPIO / wakeup sources / power supply / regulator / regulator summary / clock / interrupts
 echo   watch [bl/all] [sec]         - Monitor power info in loop (default 5s)
 echo   info                         - Display device info related to power
 echo   eet [policy] [freq]          - EET CPU fixed frequency test
@@ -159,6 +159,13 @@ if /i "%CAT_ACTION%"=="ws" (
     python "%SCRIPT_DIR%power_cat_parse.py" gpio "%MODULE_OUT_DIR%\gpio_%FORMAT_TIME%.txt" "%MODULE_OUT_DIR%\gpio_%FORMAT_TIME%.xlsx"
     echo [OK] gpio saved: %MODULE_OUT_DIR%\gpio_%FORMAT_TIME%.xlsx
     start "" "%MODULE_OUT_DIR%\gpio_%FORMAT_TIME%.xlsx"
+) else if /i "%CAT_ACTION%"=="regulator" (
+    adb shell "sh -s regulator" < "%SH_SCRIPT%"
+    adb shell "mount -t debugfs debugfs /sys/kernel/debug" >nul 2>&1
+    adb shell cat /sys/kernel/debug/regulator/regulator_summary > "%MODULE_OUT_DIR%\regulator_summary_%FORMAT_TIME%.txt"
+    python "%SCRIPT_DIR%power_cat_parse.py" regulator "%MODULE_OUT_DIR%\regulator_summary_%FORMAT_TIME%.txt" "%MODULE_OUT_DIR%\regulator_summary_%FORMAT_TIME%.xlsx"
+    echo [OK] regulator summary saved: %MODULE_OUT_DIR%\regulator_summary_%FORMAT_TIME%.xlsx
+    start "" "%MODULE_OUT_DIR%\regulator_summary_%FORMAT_TIME%.xlsx"
 ) else (
     adb shell "sh -s %CAT_ACTION%" < "%SH_SCRIPT%"
 )

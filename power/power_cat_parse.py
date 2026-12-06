@@ -8,7 +8,8 @@ Usage:
     python power_cat_parse.py <subcommand> <input_txt> <output_xlsx>
 
 子命令：
-    irq   解析 /proc/interrupts
+    irq        解析 /proc/interrupts
+    regulator  解析 /sys/kernel/debug/regulator/regulator_summary
 """
 import sys
 import re
@@ -252,10 +253,63 @@ def parse_gpio(in_path, out_path):
     _write_xlsx_multi_sheet(out_path, sheets)
 
 
+def parse_regulator(in_path, out_path):
+    """解析 /sys/kernel/debug/regulator/regulator_summary 为 xlsx。
+
+    原始格式为固定列宽文本，长名字会把后续列顶歪，因此按空白字段解析：
+      1. regulator 行：name use open bypass opmode [volt curr min max]
+      2. 其余非空行为 consumer，归属到上一个 regulator（CONSUMER 列）
+    内核通过缩进表达父子关系（regulator 行 level*3+1 空格，consumer 行 level*3+4），
+    这里按缩进还原层级，补充 LEVEL 与上级电源轨两列。
+    不做过滤，保留原始发生的全部条目。
+    """
+    header = ['稳压器', 'LEVEL', '上级电源轨', 'USE', 'OPEN', 'BYPASS', 'OPMODE',
+              'VOLTAGE', 'CURRENT', 'MIN', 'MAX', 'CONSUMER']
+    rows = [header]
+
+    with open(in_path, 'r', encoding='utf-8', errors='replace') as f:
+        lines = [ln.rstrip('\n').rstrip('\r') for ln in f]
+
+    parents = {}
+    cur = ''
+    for line in lines:
+        parts = line.split()
+        if not parts:
+            continue
+        # 表头 / 分隔线
+        if len(parts) >= 2 and parts[1] == 'use':
+            continue
+        if len(parts) == 1 and set(parts[0]) == {'-'}:
+            continue
+
+        indent = len(line) - len(line.lstrip())
+        # regulator 行：name use open bypass opmode ...
+        if (len(parts) >= 5 and parts[1].isdigit() and parts[2].isdigit()
+                and parts[3].isdigit() and parts[4].isalpha()):
+            level = max((indent - 1) // 3, 0)
+            parent = parents.get(level - 1, '') if level > 0 else ''
+            cur = parts[0]
+            parents[level] = cur
+            for k in [k for k in parents if k > level]:
+                del parents[k]
+            parts += [''] * (9 - len(parts))
+            rows.append([cur, level, parent, parts[1], parts[2], parts[3],
+                         parts[4], parts[5], parts[6], parts[7], parts[8], ''])
+            continue
+
+        # consumer 行：缩进比所属 regulator 多 3 列
+        level = max((indent - 4) // 3, 0)
+        rows.append([parents.get(level, cur)] + [''] * 10 + [' '.join(parts)])
+
+    widths = [42, 6, 26, 6, 6, 7, 10, 10, 9, 8, 8, 46]
+    _write_xlsx(out_path, rows, widths)
+
+
 PARSERS = {
     'irq': parse_irq,
     'clk': parse_clk,
     'gpio': parse_gpio,
+    'regulator': parse_regulator,
 }
 
 
