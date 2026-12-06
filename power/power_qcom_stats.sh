@@ -3,8 +3,8 @@
 # Author: WangQiang
 # Date:   2026-12-02
 # Desc:   子系统休眠统计采集：first 重置 batterystats、挂载 debugfs、打开 resume irq
-#         与 clk debug_suspend 调试开关后采集；second 仅采集。结果 dump 到 /data/sleep_stats_N_<MMDD-HHMM>.txt
-# Usage:  adb shell "sh -s <first|second>" < power_subsystem_stats.sh
+#         与 clk debug_suspend 调试开关后采集；second 仅采集。结果 dump 到 /data/qcom_stats_N_<MMDD-HHMM>.txt
+# Usage:  adb shell "sh -s <first|second>" < power_qcom_stats.sh
 # ============================================================
 
 ACTION="$1"
@@ -34,10 +34,10 @@ die() {
 
 usage() {
     echo ""
-    echo "用法: adb shell \"sh -s <first|second>\" < power_subsystem_stats.sh"
+    echo "用法: adb shell \"sh -s <first|second>\" < power_qcom_stats.sh"
     echo ""
-    echo "  first   重置 batterystats、挂载 debugfs、打开调试开关后采集 qcom_stats 到 /data/sleep_stats_1_<时间>.txt"
-    echo "  second  仅采集 qcom_stats 到 /data/sleep_stats_2_<时间>.txt（不重置 batterystats）"
+    echo "  first   重置 batterystats、挂载 debugfs、打开调试开关后采集 qcom_stats 到 /data/qcom_stats_1_<时间>.txt"
+    echo "  second  仅采集 qcom_stats 到 /data/qcom_stats_2_<时间>.txt（不重置 batterystats）"
     echo ""
     exit 1
 }
@@ -101,10 +101,10 @@ do_prepare() {
     write_sysfs "$CLK_DEBUG_SUSPEND" "1" "使能 clk debug_suspend 调试开关"
 }
 
-# do_snapshot <序号>：把 qcom_stats 下所有节点 dump 到 /data/sleep_stats_<序号>_<MMDD-HHMM>.txt
+# do_snapshot <序号>：把 qcom_stats 下所有节点 dump 到 /data/qcom_stats_<序号>_<MMDD-HHMM>.txt
 # 文件名在生成时就带上设备时间，diff 时直接 pull，PC 侧不再追加时间戳
 do_snapshot() {
-    local out_file="/data/sleep_stats_$1_$(date +%m%d-%H%M).txt"
+    local out_file="/data/qcom_stats_$1_$(date +%m%d-%H%M).txt"
 
     [ -d "$QCOM_STATS_DIR" ] || die "节点目录不存在: $QCOM_STATS_DIR，请先执行 power ss first"
     grep "" "$QCOM_STATS_DIR"/* > "$out_file" 2>/dev/null

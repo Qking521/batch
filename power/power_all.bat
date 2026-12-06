@@ -46,7 +46,7 @@ if /i "%cmd%"=="trace"     goto :trace
 if /i "%cmd%"=="sql"       goto :sql
 if /i "%cmd%"=="push"      goto :power_push
 if /i "%cmd%"=="pm2bh"     goto :pm2bh
-if /i "%cmd%"=="ss"        goto :subsystem_stats
+if /i "%cmd%"=="ss"        goto :qcom_stats
 
 echo [ERROR] Unknown command: %cmd%
 goto :usage
@@ -60,7 +60,7 @@ echo   standby [apply/restore/archive/cmd] - Power base current settings
 echo   wallpaper [color] [action]   - Create / Set / Preview wallpaper
 echo   profile                      - Display power profile data
 echo   reset                        - Reset battery stats and clear logs
-echo   wakelock [set/unset/dump]    - Manage kernel/framework wake locks
+echo   wl [set/unset/dump]    - Manage kernel/framework wake locks
 echo   cat [wl/gpio/ws/ps/regu/clk/irq] - Show wake locks / GPIO / wakeup sources / power supply / regulator / clock / interrupts
 echo   watch [bl/all] [sec]         - Monitor power info in loop (default 5s)
 echo   info                         - Display device info related to power
@@ -220,7 +220,7 @@ exit /b %ERRORLEVEL%
     call "%SCRIPT_DIR%power_pm2bh.bat" %*
     exit /b %ERRORLEVEL%
 
-:subsystem_stats
-    call "%SCRIPT_DIR%power_subsystem_stats.bat" %*
+:qcom_stats
+    call "%SCRIPT_DIR%power_qcom_stats.bat" %*
     exit /b %ERRORLEVEL%
 
