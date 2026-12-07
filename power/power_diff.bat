@@ -4,13 +4,13 @@ chcp 65001 >nul
 :: Author: WangQiang
 :: Date:   2026-12-02
 :: Desc:   Power diff dispatcher: snapshot a node before / after a test and compare them
-:: Usage:  power diff stats start    Reset batterystats, mount debugfs, enable resume irq
-::                 and clk debug_suspend, then dump qcom_stats to /data/qcom_stats_1_<tag>.txt
-::         power diff stats stop     Dump qcom_stats to /data/qcom_stats_2_<tag>.txt with the same tag,
-::                 pull the pair and dmesg, logcat to OUT dir, print sleep summary table,
-::                 then compare the two snapshots with Beyond Compare (BCompare.exe)
-::         power diff gpio ...       Same flow for /sys/kernel/debug/gpio, dumped to /data/gpio_1|2_<tag>.txt;
-::                 simple prints the GPIOs whose direction / level / label changed
+:: Usage:  power diff <action> <sub-command>. Each action snapshots its node to /data/<prefix>_1|2_<tag>.txt:
+::           stats        qcom_stats         /sys/kernel/debug/qcom_stats
+::                                           (start also resets batterystats and enables the resume irq / clk debug switches)
+::           gpio         gpio               /sys/kernel/debug/gpio
+::           wakesources  wakeup_sources     /sys/kernel/debug/wakeup_sources
+::           regulator    regulator_summary  /sys/kernel/debug/regulator/regulator_summary
+::           clock        clk_summary        /sys/kernel/debug/clk/clk_summary
 ::         power diff all ...        Run the same sub-command on every action (ACTION_LIST)
 ::
 :: Sub-commands (shared by every action):
@@ -24,8 +24,8 @@ chcp 65001 >nul
 :: NOTE: Keep this file pure ASCII. Multibyte UTF-8 chars crossing
 ::       cmd.exe's 512-byte read boundary cause "... is not recognized".
 ::       A new action only needs: its name in ACTION_LIST, two "set" lines in run_action
-::       (device-side script and snapshot file prefix), and a device-side script supporting
-::       start|stop|simple|compare|cmd. run_subcmd / pull_pair / match_pair are shared.
+::       (device-side script and snapshot file prefix), and its own device-side script taking
+::       "start|stop|simple|cmd" as $1. run_subcmd / pull_pair / match_pair are shared by every action.
 setlocal
 
 :: power_all passes "diff stats start", a direct call passes "stats start"
@@ -43,14 +43,15 @@ if /i "%action%"=="help"   goto :usage
 if "%action%"==""          goto :usage
 
 :: 2. Dispatch: run one action, or "all" = every action in ACTION_LIST
-set "ACTION_LIST=stats gpio"
+set "ACTION_LIST=stats gpio wakesources regulator clock"
 set "SUBCMD_LIST=start stop simple compare cmd"
+:: "all" is not in ACTION_LIST, handle it before validating the action name
+if /i "%action%"=="all" goto :all
 echo %ACTION_LIST% | find /i " %action% " >nul
 if errorlevel 1 (
     echo [ERROR] Unknown argument: %action%
     goto :usage
 )
-if /i "%action%"=="all" goto :all
 
 call :run_action "%action%"
 exit /b %ERRORLEVEL%
@@ -70,17 +71,26 @@ exit /b %ERRORLEVEL%
     if /i "%~1"=="stats" set "PAIR_PREFIX=qcom_stats"
     if /i "%~1"=="gpio"  set "SH_SCRIPT=%SCRIPT_DIR%power_gpio_stats.sh"
     if /i "%~1"=="gpio"  set "PAIR_PREFIX=gpio"
+    if /i "%~1"=="wakesources" set "SH_SCRIPT=%SCRIPT_DIR%power_wakesources_stats.sh"
+    if /i "%~1"=="wakesources" set "PAIR_PREFIX=wakeup_sources"
+    if /i "%~1"=="regulator"   set "SH_SCRIPT=%SCRIPT_DIR%power_regulator_stats.sh"
+    if /i "%~1"=="regulator"   set "PAIR_PREFIX=regulator_summary"
+    if /i "%~1"=="clock"       set "SH_SCRIPT=%SCRIPT_DIR%power_clock_stats.sh"
+    if /i "%~1"=="clock"       set "PAIR_PREFIX=clk_summary"
     set "action=%~1"
     goto :run_subcmd
 
 :usage
     echo.
-    echo Usage: power diff [stats^|gpio^|all] [start^|stop^|simple^|compare^|cmd^]
+    echo Usage: power diff [stats^|gpio^|wakesources^|regulator^|clock^|all] [start^|stop^|simple^|compare^|cmd^]
     echo.
     echo Actions:
     echo   stats        Subsystem sleep stats (/sys/kernel/debug/qcom_stats, files qcom_stats_1^|2_^<tag^>.txt)
     echo                start also resets batterystats and enables the resume irq / clk debug switches
     echo   gpio         GPIO status (/sys/kernel/debug/gpio, files gpio_1^|2_^<tag^>.txt)
+    echo   wakesources  Kernel wakeup sources (/sys/kernel/debug/wakeup_sources, files wakeup_sources_1^|2_^<tag^>.txt)
+    echo   regulator    Regulator summary (/sys/kernel/debug/regulator/regulator_summary, files regulator_summary_1^|2_^<tag^>.txt)
+    echo   clock        Clock tree (/sys/kernel/debug/clk/clk_summary, files clk_summary_1^|2_^<tag^>.txt)
     echo   all          Run the same sub-command on every action above
     echo.
     echo Sub-commands:
@@ -95,6 +105,9 @@ exit /b %ERRORLEVEL%
     echo Examples:
     echo   power diff stats start/stop/simple/compare/cmd
     echo   power diff gpio start/stop/simple/compare/cmd
+    echo   power diff wakesources start/stop/simple/compare/cmd
+    echo   power diff regulator start/stop/simple/compare/cmd
+    echo   power diff clock start/stop/simple/compare/cmd
     echo   power diff all start/stop/simple/compare/cmd
     echo.
     exit /b 0
@@ -106,9 +119,13 @@ exit /b %ERRORLEVEL%
         exit /b 1
     )
 
-    echo %SUBCMD_LIST% | find /i " %subcmd% " >nul
-    if errorlevel 1 (
-        echo [ERROR] diff %action% expects %SUBCMD_LIST%, got: %subcmd%
+    :: Match the sub-command word by word (not "echo | find"), so extra blanks typed on the
+    :: command line are ignored. Brackets around the value make invisible characters visible.
+    for /f "tokens=1" %%s in ("%subcmd%") do set "subcmd=%%s"
+    set "SUBCMD_OK="
+    for %%s in (%SUBCMD_LIST%) do if /i "%subcmd%"=="%%s" set "SUBCMD_OK=1"
+    if not defined SUBCMD_OK (
+        echo [ERROR] diff %action% expects one of: %SUBCMD_LIST%, got: [%subcmd%]
         exit /b 1
     )
 
