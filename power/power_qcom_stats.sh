@@ -5,11 +5,11 @@
 # Desc:   子系统休眠统计采集与对比，由 power_diff.bat 经 stdin 调用
 #         start  重置 batterystats、挂载 debugfs、打开 resume irq 与 clk debug_suspend 调试开关后采集
 #         stop   复用 start 的 tag 采集第二份快照（不重置 batterystats）
-#         quick  在设备上直接对比最近一对同 tag 的快照，打印休眠统计表（不 pull 文件）
+#         simple  在设备上直接对比最近一对同 tag 的快照，打印休眠统计表（不 pull 文件）
 #         cmd    打印对应的手动 adb 命令
 #         快照文件为 /data/qcom_stats_1_<tag>.txt 与 /data/qcom_stats_2_<tag>.txt，
 #         tag 为 start 时的月日-时分秒，start 与 stop 使用同一个 tag
-# Usage:  adb shell "sh -s <start|stop|quick|cmd>" < power_qcom_stats.sh
+# Usage:  adb shell "sh -s <start|stop|simple|cmd>" < power_qcom_stats.sh
 # ============================================================
 
 ACTION="$1"
@@ -43,11 +43,11 @@ die() {
 
 usage() {
     echo ""
-    echo "用法: adb shell \"sh -s <start|stop|quick|cmd>\" < power_qcom_stats.sh"
+    echo "用法: adb shell \"sh -s <start|stop|simple|cmd>\" < power_qcom_stats.sh"
     echo ""
     echo "  start  重置 batterystats、挂载 debugfs、打开调试开关后采集到 /data/qcom_stats_1_<tag>.txt"
     echo "  stop   复用 start 的 tag，采集到 /data/qcom_stats_2_<tag>.txt（不重置 batterystats）"
-    echo "  quick  对比最近一对同 tag 的快照，直接打印休眠统计表"
+    echo "  simple  对比最近一对同 tag 的快照，直接打印休眠统计表"
     echo "  cmd    打印对应的手动 adb 命令"
     echo ""
     exit 1
@@ -78,7 +78,7 @@ write_sysfs() {
 parse_args() {
     case "$ACTION" in
         -h|--help|help|usage|"") usage ;;
-        start|stop|quick|cmd) ;;
+        start|stop|simple|cmd) ;;
         *) die "未知参数: $ACTION" ;;
     esac
 }
@@ -395,8 +395,8 @@ END {
 ' "$1" "$2"
 }
 
-# do_quick：对比最近一对同 tag 的快照，统计表直接打印到屏幕
-do_quick() {
+# do_simple：对比最近一对同 tag 的快照，统计表直接打印到屏幕
+do_simple() {
     find_pair || die "未找到同 tag 的两份快照，请依次执行 power diff stats start 和 power diff stats stop 后重试"
     log "对比 $PAIR1 与 $PAIR2"
     do_diff "$PAIR1" "$PAIR2"
@@ -443,7 +443,7 @@ main() {
     case "$ACTION" in
         start) do_prepare; do_snapshot 1 ;;
         stop)  do_snapshot 2 ;;
-        quick) do_quick ;;
+        simple) do_simple ;;
     esac
 
     exit 0

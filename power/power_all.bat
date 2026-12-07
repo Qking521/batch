@@ -71,7 +71,9 @@ echo   trace [ui/uix/sh]     - Perfetto trace collection and analysis
 echo   sql [tag/statement] [zip]    - Query power info via SQL from bugreport
 echo   push [res/scp]               - Push media resources / flash scp image
 echo   pm2bh [csv_file]             - Convert PowerMonitor CSV to Battery Historian format
-echo   diff stats [start/stop/quick/cmd] - Collect and compare subsystem sleep stats (qcom_stats)
+echo   diff stats [start/stop/simple/compare/cmd] - Snapshot and compare subsystem sleep stats (qcom_stats)
+echo   diff gpio  [start/stop/simple/compare/cmd] - Snapshot and compare GPIO status (debugfs gpio)
+echo   diff all   [start/stop/simple/compare/cmd] - Run the same sub-command on every diff action
 echo   -h / help                    - Show help info
 echo.
 echo Examples:
