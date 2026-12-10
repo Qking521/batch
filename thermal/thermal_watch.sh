@@ -6,32 +6,36 @@
 # Usage:  adb shell "sh -s [tz|cd|hm|all] [filter] [interval_sec]" < thermal_watch.sh
 #
 # Params:
-#   目标      必填，tz | cd | hm | all
-#   filter    关键字，大小写不敏感子串匹配 tz/cd 的 type、hm 的 name，省略则显示全部
+#   目标      必填且必须是第一个参数，tz | cd | hm | all
+#   filter    过滤关键字，可写多个（空格分隔）；大小写不敏感子串匹配 tz/cd 的 type、hm 的 name，
+#             条目命中任意一个关键字即显示；省略则显示全部
 #   interval  刷新周期(秒)，取最后一个纯数字参数，默认 5
 #
 # Example:
-#   therm watch tz ddr 2   - 目标 + 过滤关键字 + 周期(秒)，后两个参数可省略
+#   therm watch tz ddr 2        - 目标 + 过滤关键字 + 周期(秒)
+#   therm watch tz ddr cpu ap   - 目标 + 多个过滤关键字，只显示 type 含 ddr / cpu / ap 的 zone
 # ============================================================
 
 # ---- 全局变量 ----
 TARGET=""
-FILTER=""
+FILTERS=""
 INTERVAL=5
-CI_PAT=""
+CI_PATS=""
 
 # ---- 帮助信息 ----
 usage() {
     cat <<EOF
 Usage:
-  therm watch <tz|cd|hm|all> [filter] [interval_sec]
+  therm watch <tz|cd|hm|all> [filter ...] [interval_sec]
 
-  目标      必填，tz | cd | hm | all
-  filter    关键字，大小写不敏感子串匹配 tz/cd 的 type、hm 的 name
+  目标      必填且必须是第一个参数，tz | cd | hm | all
+  filter    过滤关键字，可写多个；大小写不敏感子串匹配 tz/cd 的 type、hm 的 name，
+             条目命中任意一个关键字即显示，省略则显示全部
   interval  刷新周期(秒)，默认 5；有多个数字时以最后一个为准
 
 Example:
-  therm watch tz ddr 2   目标 + 过滤关键字 + 周期(秒)，后两个参数可省略
+  therm watch tz ddr 2        目标 + 过滤关键字 + 周期(秒)
+  therm watch tz ddr cpu ap   目标 + 多个过滤关键字，只显示 type 含 ddr / cpu / ap 的 zone
 EOF
 }
 
@@ -50,16 +54,18 @@ ci_pattern() {
     echo "$pat"
 }
 
-# 判断 $1 是否匹配过滤关键字（无关键字时恒为真）
+# 判断 $1 是否匹配任一过滤关键字（无关键字时恒为真）
 match() {
-    [ -z "$FILTER" ] && return 0
-    case "$1" in *$CI_PAT*) return 0 ;; esac
+    [ -z "$FILTERS" ] && return 0
+    for pat in $CI_PATS; do
+        case "$1" in *$pat*) return 0 ;; esac
+    done
     return 1
 }
 
 # 过滤关键字未命中任何条目时给出提示
 no_match_hint() {
-    [ "$1" -eq 0 ] && [ -n "$FILTER" ] && echo "  (未找到匹配 \"$FILTER\" 的$2)"
+    [ "$1" -eq 0 ] && [ -n "$FILTERS" ] && echo "  (未找到匹配 \"$FILTERS\" 的$2)"
     return 0
 }
 
@@ -147,19 +153,27 @@ show_hm() {
     no_match_hint "$found" "hwmon"
 }
 
-# ---- 参数解析：目标（必填）/ 过滤关键字 / 周期（取最后一个纯数字参数）----
+# ---- 参数解析：目标（必填，第一个参数）/ 过滤关键字（可多个）/ 周期（取最后一个纯数字参数）----
 parse_args() {
+    # 无参数时显示 Usage
+    [ -z "$1" ] && { usage; exit 0; }
+
+    # 第一个参数必须是目标，这样后面的关键字即使叫 tz / cd / hm / all 也不会被当成目标
+    case "$1" in
+        tz|cd|hm|all) TARGET="$1" ;;
+        help|usage|-h|--help) usage; exit 0 ;;
+        *) echo "[ERROR] 第一个参数必须是 tz | cd | hm | all，当前为: $1" >&2; usage; exit 1 ;;
+    esac
+    shift
+
+    # 其余参数：纯数字为刷新周期，其它都是过滤关键字
     for arg in "$@"; do
         case "$arg" in
-            tz|cd|hm|all)         TARGET="$arg" ;;
-            help|usage|-h|--help) usage; exit 0 ;;
-            *[!0-9]*)             FILTER="$arg" ;;
-            *)                    INTERVAL="$arg" ;;
+            *[!0-9]*|'') FILTERS="$FILTERS $arg" ;;
+            *)           INTERVAL="$arg" ;;
         esac
     done
-
-    # 未指定目标（含无参数）时显示 Usage
-    [ -z "$TARGET" ] && { usage; exit 0; }
+    FILTERS="${FILTERS# }"
 
     if ! [ "$INTERVAL" -ge 1 ] 2>/dev/null; then
         echo "[ERROR] 无效的刷新周期: $INTERVAL (需为 >= 1 的整数)" >&2
@@ -167,15 +181,19 @@ parse_args() {
         exit 1
     fi
 
-    # 预生成大小写不敏感匹配模式
-    [ -n "$FILTER" ] && CI_PAT=$(ci_pattern "$FILTER")
+    # 为每个关键字预生成大小写不敏感匹配模式
+    CI_PATS=""
+    for kw in $FILTERS; do
+        CI_PATS="$CI_PATS $(ci_pattern "$kw")"
+    done
+    CI_PATS="${CI_PATS# }"
 }
 
 # ---- 业务：循环刷新 ----
 do_watch() {
     trap 'echo ""; echo "[Thermal Watch 已退出]"; exit 0' INT TERM
     desc="$TARGET"
-    [ -n "$FILTER" ] && desc="$TARGET (过滤: $FILTER)"
+    [ -n "$FILTERS" ] && desc="$TARGET (过滤: $FILTERS)"
     while true; do
         clear 2>/dev/null || printf '\033[2J\033[H'
         echo "更新时间: $(date '+%Y-%m-%d %H:%M:%S')  目标: $desc  刷新间隔: ${INTERVAL}s  (按 Ctrl+C 停止监听)"

@@ -105,9 +105,8 @@ exit /b
             )
             call :remount
             adb push "!CONFIG_FILE!" vendor/etc/
-            adb shell stop thermal-engine-v2
-            adb shell start thermal-engine-v2
-            echo "adb shell ps -A | grep thermal"
+            adb shell stop thermal-engine
+            adb shell start thermal-engine
             adb shell "ps -A | grep thermal"
         ) else (
             echo [错误]: qcom 平台推送需要指定文件路径。

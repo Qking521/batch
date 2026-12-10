@@ -49,6 +49,8 @@ if /i "%cmd%"=="shell"     goto :shells
 if /i "%cmd%"=="adbd"      goto :adb_helper
 if /i "%cmd%"=="qs"        goto :quick_info
 if /i "%cmd%"=="watch"     goto :watch_changes
+if /i "%cmd%"=="diff"      goto :state_diff
+if /i "%cmd%"=="calc"      goto :calc
 
 echo [ERROR] Unknown command: %cmd%
 goto :usage
@@ -64,7 +66,8 @@ echo   kill [pid/pkg/keyword]   - Kill process by PID / package / fuzzy keyword
 echo   bugreport [tag]          - Capture/Extract bugreport log
 echo   di / device [category]   - Show device info (all/hw/soc/sys/ram/rom/display/battery/net)
 echo   search [keyword]         - Search Settings and Properties
-echo   watch [interval]         - Watch Settings, getprop, audio volume ^& status
+echo   watch [cpu/gpu] [interval] - Watch CPU / GPU status
+echo   diff [setting/prop/audio/all] [start/stop/simple/compare/cmd] - Snapshot and compare Settings / properties / audio state
 echo   enable/disable [pkg]     - Enable or disable package / dev / selinux / google / moto
 echo   dump [service] [params]  - Dump system service to OUT dir
 echo   cat [topic]              - Show info on screen (top/wl)
@@ -73,6 +76,7 @@ echo   install [toolname]       - Install perf / thermal / power apk tools
 echo   exe ^<action^>           - Execute device action (clear/st/bind/skip/monkey)
 echo   adbd [category/keyword]  - ADB helper command dictionary
 echo   qs [category]            - Quick raw commands ^& log keywords (log/therm/perf/power/sys/all)
+echo   calc [lcd] [value]       - Calculate LCD brightness from backlight value
 echo   -h / help                - Show help info
 echo.
 echo Examples:
@@ -84,6 +88,7 @@ echo   ad device hw
 echo   ad dev on
 echo   ad watch
 echo   ad watch 1
+echo   ad diff setting start
 echo   ad qs log
 echo   ad qs therm
 echo   ad rr 120
@@ -235,6 +240,20 @@ exit /b 0
     ) else (
         adb shell "sh -s %param1% %param2%" < "%SH_SCRIPT%"
     )
+    exit /b %ERRORLEVEL%
+
+:calc
+    set "SH_SCRIPT=%SCRIPT_DIR%android_calc.sh"
+    if not exist "%SH_SCRIPT%" (
+        echo [ERROR] Script not found: %SH_SCRIPT%
+        exit /b 1
+    )
+    adb shell "sh -s %param1% %param2%" < "%SH_SCRIPT%"
+    exit /b %ERRORLEVEL%
+
+:state_diff
+    rem ad diff <setting|prop|audio|all> <start/stop/simple/compare/cmd>，由 android_diff.bat 解析参数
+    call "%SCRIPT_DIR%android_diff.bat" %*
     exit /b %ERRORLEVEL%
 
 :watch_changes

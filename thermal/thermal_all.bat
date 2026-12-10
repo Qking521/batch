@@ -50,8 +50,10 @@ echo Available commands:
 echo   watch [tz/cd/hm/all] [filter] [sec] - Monitor thermal info in loop (default 5s)
 echo   tz [watch/dis/en/cat] - Query / Watch / Disable / Restore Thermal Zones
 echo   cat [tz/cd/hm/all]   - Show thermal info (read-only)
-echo   fake [zone] [temp_c] - Write emul_temp to simulate thermal zone temperature
-echo   fake status [0-6]    - Set Thermal Service override status (reset to clear)
+echo   fake [zone] [temp_c] - Write emul_temp to simulate thermal zone temperature (max 100 C)
+echo   fake [cdev] [state] - Write cur_state to simulate cooling device state (max max_state)
+echo   fake shell [temp_c] - Write emul_temp to the preset thermal zones
+echo   fake status [0-6/reset] - Set / reset Thermal Service override status
 echo   wt [start/stop/pull] - WhatsTemp detection, recording and config
 echo   config [push/pull]   - Thermal config operations
 echo   -h / help            - Show help info
@@ -78,7 +80,9 @@ if not exist "%SH_SCRIPT%" (
     echo [ERROR] Shell script not found: %SH_SCRIPT%
     exit /b 1
 )
-adb shell "sh -s %param1% %param2% %param3%" < "%SH_SCRIPT%"
+:: 去掉第一个参数(watch)，其后的目标 / 过滤关键字(可多个) / 刷新周期全部透传给 sh
+for /f "tokens=1,*" %%a in ("%*") do set "WATCH_ARGS=%%b"
+adb shell "sh -s %WATCH_ARGS%" < "%SH_SCRIPT%"
 exit /b %ERRORLEVEL%
 
 :thermal_zone

@@ -22,7 +22,7 @@ to_lower() {
 }
 
 # ---- 显示 Thermal Zone 的 Usage 帮助信息 ----
-show_tz_usage() {
+usage() {
     cat <<EOF
 Usage:
   therm tz cat         - 查看所有 Thermal Zone 信息
@@ -180,26 +180,35 @@ do_watch() {
     done
 }
 
-# 主入口路由分发
-ACTION="$1"
+# ---- 查询单个指定 zone 的详细信息 ----
+do_single() {
+    local zone_dir
+    zone_dir=$(find_zone_by_type "$1")
+    if [ -n "$zone_dir" ]; then
+        show_zone_detail "$zone_dir"
+    else
+        echo "[ERROR] 未找到 Thermal Zone: '$1'" >&2
+        usage
+        return 1
+    fi
+}
 
-case "$ACTION" in
-    "")              show_tz_usage ;;
-    "watch")         do_watch "$2" ;;
-    "dis"|"disable") do_disable ;;
-    "en"|"enable")   do_enable ;;
-    "cat"|"info")    echo "正在获取温度传感器信息..."; tz_info ;;
-    "single")
-        zone_dir=$(find_zone_by_type "$2")
-        if [ -n "$zone_dir" ]; then
-            show_zone_detail "$zone_dir"
-        else
-            show_tz_usage
-        fi
-        ;;
-    *)
-        show_tz_usage
-        ;;
-esac
+# ===================== 入口 =====================
+main() {
+    # 1. 参数解析与校验
+    ACTION="$1"
+    PARAM="$2"
 
-exit 0
+    # 2. 命令路由分发
+    case "$ACTION" in
+        "")             usage ;;
+        watch)          do_watch "$PARAM" ;;
+        dis|disable)    do_disable ;;
+        en|enable)      do_enable ;;
+        cat|info)       echo "正在获取温度传感器信息..."; tz_info ;;
+        single)         do_single "$PARAM" ;;
+        *)              echo "[ERROR] 未知参数: $ACTION" >&2; usage; exit 1 ;;
+    esac
+}
+
+main "$@"

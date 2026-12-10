@@ -47,9 +47,11 @@ set "ACTION_LIST=stats gpio wakesources regulator clock"
 set "SUBCMD_LIST=start stop simple compare cmd"
 :: "all" is not in ACTION_LIST, handle it before validating the action name
 if /i "%action%"=="all" goto :all
-echo %ACTION_LIST% | find /i " %action% " >nul
-if errorlevel 1 (
-    echo [ERROR] Unknown argument: %action%
+:: Match the action name word by word (not "echo | find"), same as the sub-command check below
+set "ACTION_OK="
+for %%a in (%ACTION_LIST%) do if /i "%action%"=="%%a" set "ACTION_OK=1"
+if not defined ACTION_OK (
+    echo [ERROR] Unknown argument: [%action%]
     goto :usage
 )
 

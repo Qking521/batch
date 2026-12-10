@@ -2,7 +2,7 @@
 # ============================================================
 # Author: WangQiang
 # Date:   2026-08-27
-# Desc:   实时监听 Android 状态变化 (diff 整体比对 / cpu / gpu)
+# Desc:   实时监听 Android 状态变化 (cpu / gpu)，整体状态比对已独立为 android_diff.sh
 # Usage:  sh /data/local/tmp/android_watch.sh <模块...> [interval]
 # ============================================================
 
@@ -12,11 +12,8 @@ INTERVAL=""
 
 TMP_DIR="/data/local/tmp"
 PID_FILE="$TMP_DIR/.ad_watch.pid"
-PREV_FILE="$TMP_DIR/.ad_watch_prev_$$.txt"
-CURR_FILE="$TMP_DIR/.ad_watch_curr_$$.txt"
 
 # ANSI 颜色定义
-RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
@@ -28,13 +25,11 @@ usage() {
     echo "用法: ad watch <模块...> [interval]"
     echo ""
     echo "参数说明:"
-    echo "  diff     : 整体状态比对监听 (Settings + Prop + Audio + Power)"
     echo "  cpu      : CPU 频率/核心状态监听"
     echo "  gpu      : GPU 频率/占用率监听"
     echo "  interval : 轮询间隔时间(秒)，可放最后，默认 3"
     echo ""
     echo "示例:"
-    echo "  ad watch diff       - 整体状态比对监听"
     echo "  ad watch cpu        - 仅监听 CPU"
     echo "  ad watch cpu gpu    - 同时监听 CPU 和 GPU"
     echo "  ad watch cpu gpu 1  - 同时监听 CPU 和 GPU，每 1 秒一次"
@@ -56,7 +51,7 @@ parse_args() {
         esac
 
         case "$arg" in
-            diff|cpu|gpu) MODULES="$MODULES $arg" ;;
+            cpu|gpu) MODULES="$MODULES $arg" ;;
             *[!0-9]*|'') echo "[ERROR] 未知参数: $arg"; usage; exit 1 ;;
             *) INTERVAL="$arg" ;;
         esac
@@ -87,98 +82,15 @@ lock_instance() {
 }
 
 cleanup() {
-    rm -f "$PREV_FILE" "$CURR_FILE" "$PID_FILE" 2>/dev/null
+    rm -f "$PID_FILE" 2>/dev/null
     exit 0
 }
 
-# ===================== 快照采集 =====================
-# 全面采集系统状态：Settings 三库 + getprop + Audio 音量/静音 + Power 电源/屏幕
-get_diff_snapshot() {
-    # 1. Settings 三库 (包含 Wi-Fi、蓝牙、飞行模式、各音量、深色模式等)
-    for db in global system secure; do
-        settings list "$db" 2>/dev/null | sed "s/^/[$db] /"
-    done
-
-    # 2. 系统属性
-    getprop 2>/dev/null | sed 's/^/[prop] /'
-
-    # 3. Audio 各音频流实时音量与静音状态 (MUSIC / RING / ALARM / NOTIFICATION / VOICE 等)
-    dumpsys audio 2>/dev/null | awk '
-        /- STREAM_/ {
-            stream=$2
-            gsub(/:/, "", stream)
-        }
-        /streamVolume:/ {
-            sub(/^[ \t]+/, "")
-            if (stream != "") print "[audio] " stream " " $0
-        }
-        /Muted: (true|false)/ {
-            sub(/^[ \t]+/, "")
-            if (stream != "") print "[audio] " stream " " $0
-        }
-    '
-
-    # 4. 电源/屏幕状态
-    dumpsys power 2>/dev/null | grep -E "mWakefulness=|mHoldingWakeLockSuspendBlocker=|mIsPowered=|mPlugType=" | sed 's/^[ \t]*/[power] /'
-}
-
-# ===================== 差异输出 =====================
-print_change() {
-    echo "$DIFF_RESULT" | while IFS= read -r line; do
-        tag=$(echo "$line" | cut -c 1)
-        content=$(echo "$line" | cut -c 2-)
-        if [ "$tag" = "-" ]; then
-            echo "  ${RED}➖ [旧值] $content${NC}"
-        elif [ "$tag" = "+" ]; then
-            echo "  ${GREEN}➕ [新值] $content${NC}"
-        fi
-    done
-}
-
+# ===================== 标题输出 =====================
 print_banner() {
     echo "${CYAN}======================================================${NC}"
     echo "${GREEN}🔍 $1${NC}"
     echo "${CYAN}======================================================${NC}"
-}
-
-# ===================== diff 监听循环（快照比对） =====================
-watch_diff() {
-    print_banner "正在初始化系统状态基准快照 (Settings + Prop + Audio + Power)"
-
-    CHANGE_COUNT=0
-    ORIG_PPID="$PPID"
-
-    get_diff_snapshot | sort > "$PREV_FILE"
-
-    echo "${YELLOW}✅ 初始化完成！监听已启动 (检查间隔: ${INTERVAL}s)...${NC}"
-    echo "👉 请在手机上切换开关（Wi-Fi/蓝牙/深色模式等）或调节音量测试"
-    echo "👉 按 Ctrl + C 可安全退出监听\n"
-
-    while true; do
-        sleep "$INTERVAL"
-
-        # 守护检测：若父进程已死亡 (被 init 领养 PPID 变为 1 或丢失)，立即自动终止退出
-        CURRENT_PPID="$PPID"
-        if [ "$CURRENT_PPID" -eq 1 ] && [ "$ORIG_PPID" -ne 1 ]; then
-            cleanup
-        fi
-
-        get_diff_snapshot | sort > "$CURR_FILE"
-
-        # 比对差异（过滤 ---/+++ 头部以及高频跳动的运行时戳、跟踪日志等）
-        DIFF_RESULT=$(diff -u "$PREV_FILE" "$CURR_FILE" 2>/dev/null | grep -E "^[+-][^-+]" | grep -vE "uptime|timestamp|sys.boot_completed|debug.tracing|mHoldingWakeLockSuspendBlocker")
-
-        if [ -n "$DIFF_RESULT" ]; then
-            CHANGE_COUNT=$((CHANGE_COUNT + 1))
-            TIME_STR=$(date "+%H:%M:%S" 2>/dev/null || date)
-            echo "${CYAN}[$TIME_STR] 🔔 检测到系统状态发生变化 (第 ${CHANGE_COUNT} 次变更):${NC}"
-
-            print_change
-            echo "${BLUE}------------------------------------------------------${NC}"
-
-            cp "$CURR_FILE" "$PREV_FILE"
-        fi
-    done
 }
 
 # ===================== CPU 状态显示 =====================
@@ -285,16 +197,7 @@ main() {
     lock_instance
     trap cleanup INT TERM HUP EXIT QUIT
 
-    # diff 不与 cpu/gpu 混用：若指定 diff 则走快照比对，否则走多模块实时显示
-    if echo "$MODULES" | grep -qw diff; then
-        if [ "$(echo "$MODULES" | tr -d ' ')" != "diff" ]; then
-            echo "[ERROR] diff 不支持与 cpu/gpu 混合使用"
-            exit 1
-        fi
-        watch_diff
-    else
-        watch_modules
-    fi
+    watch_modules
 }
 
 main "$@"

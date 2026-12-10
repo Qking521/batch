@@ -85,6 +85,37 @@ get_display_info() {
     local brightness=$(settings get system screen_brightness 2>/dev/null)
     local bri_mode=$(settings get system screen_brightness_mode 2>/dev/null)
 
+    # 亮度 HAL 值：优先 panel0-backlight，没有则取 /sys/class/backlight 下第一个
+    local bl_dir="/sys/class/backlight/panel0-backlight"
+    if [ ! -d "$bl_dir" ]; then
+        for d in /sys/class/backlight/*; do
+            if [ -d "$d" ]; then
+                bl_dir="$d"
+                break
+            fi
+        done
+    fi
+    local hal_name="UNKNOWN"
+    local hal_bright="UNKNOWN"
+    local hal_max="UNKNOWN"
+    if [ -d "$bl_dir" ]; then
+        hal_name="${bl_dir##*/}"
+        read_bl_val() { cat "$1" 2>/dev/null | tr -d '\r\n'; }
+        hal_bright=$(read_bl_val "$bl_dir/brightness")
+        hal_max=$(read_bl_val "$bl_dir/max_brightness")
+        [ -z "$hal_bright" ] && hal_bright="UNKNOWN"
+        [ -z "$hal_max" ] && hal_max="UNKNOWN"
+    fi
+
+    # 亮度百分比（= 亮度条显示的 brightness level）：Setting 值 / Setting 最大值
+    # 最大值默认 255（Android 默认 config_screenBrightnessSettingMaximum），厂商有改配置时需同步修改
+    local BRIGHTNESS_MAX=255
+    local pct_val="UNKNOWN"
+    case "$brightness" in
+        ''|*[!0-9]*) ;;
+        *) pct_val=$(( (brightness * 100 + BRIGHTNESS_MAX / 2) / BRIGHTNESS_MAX )) ;;
+    esac
+
     local mode_str="UNKNOWN"
     case "$bri_mode" in
         0) mode_str="0 (Manual / 手动)" ;;
@@ -93,7 +124,17 @@ get_display_info() {
 
     echo "  屏幕分辨率:    ${wm_size:-UNKNOWN}"
     echo "  屏幕刷新率:    ${refresh_rate:-UNKNOWN} Hz"
-    echo "  当前屏幕亮度:  ${brightness:-UNKNOWN}"
+
+    # 智能刷新率：ro.surface_flinger.set_idle_timer_ms 有值即视为开启
+    local idle_timer_ms=$(getprop ro.surface_flinger.set_idle_timer_ms 2>/dev/null | tr -d '\r\n')
+    local smart_refresh="OFF (未开启)"
+    if [ -n "$idle_timer_ms" ]; then
+        smart_refresh="ON (已开启, idle timer ${idle_timer_ms} ms)"
+    fi
+    echo "  智能刷新率:      ${smart_refresh}"
+    echo "  亮度 Setting 值: ${brightness:-UNKNOWN} (settings get system screen_brightness)"
+    echo "  亮度 HAL 值:     ${hal_bright} / ${hal_max} (${hal_name})"
+    echo "  亮度百分比:      ${pct_val}% (brightness level, Setting 值 / ${BRIGHTNESS_MAX})"
     echo "  亮度调节模式:  ${mode_str}"
 }
 
